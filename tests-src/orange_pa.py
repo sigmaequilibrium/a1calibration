@@ -5,8 +5,8 @@ emits for the filament's own pressure_advance) steps K from K_MIN to K_MAX. At t
 neither a bulge (K too low) nor a rounded, gappy corner (K too high). Slow-down for layer cooling is off so the
 speed, and with it the corner behaviour, stays constant. Filament: 225 C, flow ratio 1.03.
 
-Run:  .venv/Scripts/python -I tests-src/pa_tower.py
-Writes stl/0.2/orange_pa_tower_K0.060-0.140_0.2.stl and 3mf/0.2/R12_orange-rapid_pa-tower_0.2.3mf.
+Run:  .venv/Scripts/python -I tests-src/orange_pa.py
+Writes stl/0.2/orange_pa_tower_K0.000-0.080_0.2.stl and 3mf/0.2/R12_orange-rapid_pa-tower_0.2.3mf.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ K_MIN, K_MAX, K_STEP = 0.0, 0.080, 0.004
 BAND_H = 1.2                  # mm of height per K step (12 layers of 0.10)
 Z0 = 0.4                      # solid bottom layers, below the first band
 SIDE = 35.0
-SPEED = 190.0                 # mm/s outer and inner wall: 4.2 mm^3/s = 88 % of the 4.75 measured max flow (Orange, 225 C, 0.022 mm^2 line)
+SPEED = 190.0                 # mm/s outer and inner wall: 3.9 mm^3/s = 82 % of the 4.75 measured max flow (Orange, 225 C, 0.01985 mm^2 line, flow ratio 1.03)
 ACCEL = 5000                  # the fast-settings outer wall acceleration
 
 

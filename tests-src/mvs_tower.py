@@ -25,7 +25,7 @@ Q_MIN, Q_MAX, Q_STEP = 1.0, 3.0, 0.1
 BAND_H = 1.0                  # mm of height per flow step
 Z0 = 0.5                      # bottom solid layers + first spiral layer, below the first band
 DIAM = 30.0
-BASE_SPEED = 150.0            # mm/s outer wall at 100 %; tune so the printed flow at 100 % is Q_MAX
+BASE_SPEED = 146.0            # mm/s outer wall at 100 %; 0.01985 mm^2 line x flow ratio 1.03 -> 2.99 mm^3/s, about Q_MAX
 
 
 def bands():

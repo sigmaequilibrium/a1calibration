@@ -36,7 +36,9 @@ FIL_OVER = {
 }
 
 
-def blocks(src: Path):
+def blocks(src: Path, name: str):
+    if not src.is_file():
+        raise SystemExit(f"{src} not found: pass the path of {name} from OrcaSlicer's resources/calib/filament_flow folder")
     t = zipfile.ZipFile(src).read("3D/3dmodel.model").decode()
     for m in re.finditer(r'<object id="\d+" name="flowrate_([^"]+)"(.*?)</object>', t, re.S):
         v = np.array(re.findall(r'<vertex x="([-\d.]+)" y="([-\d.]+)" z="([-\d.]+)"', m.group(2)), float)
@@ -49,7 +51,7 @@ def main() -> int:
     out = b.STL / "0.2" / "flow_ratio_coarse"
     out.mkdir(parents=True, exist_ok=True)
     objs = []
-    for key, v, f in sorted(blocks(src), key=lambda x: DELTAS[x[0]]):
+    for key, v, f in sorted(blocks(src, SRC.name), key=lambda x: DELTAS[x[0]]):
         centre = (v.min(0) + v.max(0)) / 2
         v2 = v * np.array([XY, XY, Z])
         v2[:, 2] -= v2[:, 2].min()

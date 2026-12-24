@@ -1,13 +1,13 @@
-"""R11 Orange Rapid PLA+ max volumetric speed test for the 0.2 mm nozzle, ELEGOO Matte PLA purple reference.
+"""R11 max volumetric speed test for the 0.2 mm nozzle, ELEGOO Rapid PLA+ orange.
 
-A single-wall spiral-vase cylinder. The outer wall is sliced at a speed that gives Q_MAX (3.0 mm^3/s) and every
+A single-wall spiral-vase cylinder. The outer wall is sliced at a speed that gives Q_MAX (6.0 mm^3/s) and every
 BAND_H mm of height a custom G-code `M220 S<pct>` scales the feed rate so the flow steps from Q_MIN to Q_MAX in
 Q_STEP steps (Orange, 225 C). Slow-down for layer cooling is off (a spiral layer is under 1 s at these speeds) and the filament's
 volumetric cap is lifted so the slicer does not clamp the speed. Read the height where the wall goes thin, ridged
 or gappy and convert with the table printed here.
 
-Run:  .venv/Scripts/python -I tests-src/mvs_tower.py [BASE_SPEED_MM_S]
-Writes stl/0.2/orange_flow_Q1.0-3.0_0.2.stl and 3mf/0.2/R11_orange-rapid_flow-circle_0.2.3mf.
+Run:  .venv/Scripts/python -I tests-src/orange_flow.py [BASE_SPEED_MM_S]
+Writes stl/0.2/orange_flow_Q2.0-6.0_0.2.stl and 3mf/0.2/R11_orange-rapid_flow-circle_0.2.3mf.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ Q_MIN, Q_MAX, Q_STEP = 2.0, 6.0, 0.25
 BAND_H = 1.0                  # mm of height per flow step
 Z0 = 0.5                      # bottom solid layers + first spiral layer, below the first band
 DIAM = 40.0
-BASE_SPEED = 270.0            # mm/s at 100 %; 0.022 mm^2 line cross-section -> about 6 mm^3/s
+BASE_SPEED = 292.0            # mm/s outer wall at 100 %; 0.01985 mm^2 line x flow ratio 1.03 -> 5.97 mm^3/s, about Q_MAX
 
 
 def bands():

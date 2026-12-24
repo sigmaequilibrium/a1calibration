@@ -316,7 +316,7 @@ def main() -> int:
         out = ROOT / "stl" / nz
         # remove towers from older runs (other ranges or the old PLA_/PETG_ names)
         for old in out.glob("temp_tower_*.stl"):
-            if old.name not in wanted:
+            if old.name not in wanted and not old.name.startswith("temp_tower_compact_"):   # made by temp_tower_compact.py
                 print(f"  removing stale {old.relative_to(ROOT).as_posix()}")
                 old.unlink()
         for hot, cold in TOWER_RANGES:
