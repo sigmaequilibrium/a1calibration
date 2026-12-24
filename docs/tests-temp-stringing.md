@@ -1,12 +1,13 @@
 # Temperature and stringing / retraction tests (A1, Bambu Studio)
 
-Generator: `tests-src/temp_stringing.py`. To rebuild every STL in this document and print the height tables:
+Generators: `tests-src/temp_stringing.py`, and `tests-src/temp_tower_compact.py` for the compact tower. To rebuild every STL in this document and print the height tables:
 
 ```
 .venv/Scripts/python -I tests-src/temp_stringing.py
+.venv/Scripts/python -I tests-src/temp_tower_compact.py
 ```
 
-The script checks every mesh: it must be watertight, have consistent winding and positive volume, be a single body, fit the 256 mm bed, and have a total height that is a whole number of layers.
+The scripts check every mesh: it must be watertight, have consistent winding and positive volume, be a single body, fit the 256 mm bed, and have a total height that is a whole number of layers.
 
 | File | Size X x Y x Z (mm) | Purpose |
 |---|---|---|
@@ -29,6 +30,7 @@ The script checks every mesh: it must be watertight, have consistent winding and
 | `stl/0.2/temp_tower_260-220_0.2.stl` | 40.2 x 12.0 x 54.6 | Temperature tower 260 → 220 °C, 9 blocks |
 | `stl/0.2/temp_tower_260-230_0.2.stl` | 40.2 x 12.0 x 42.6 | Temperature tower 260 → 230 °C, 7 blocks |
 | `stl/0.2/temp_tower_270-240_0.2.stl` | 40.2 x 12.0 x 42.6 | Temperature tower 270 → 240 °C, 7 blocks |
+| `stl/0.2/temp_tower_compact_230-190_0.2.stl` | 28.8 x 9.0 x 36.6 | Compact temperature tower 230 → 190 °C, 9 blocks of 4 mm |
 | `stl/0.2/stringing_pins_0.2.stl` | 42.4 x 6.4 x 15.4 | Stringing check of the final settings |
 | `stl/0.2/retraction_coupon_0.2.stl` | 36.0 x 7.0 x 8.4 | Short coupon, one print per retraction value |
 
@@ -85,12 +87,15 @@ So the plan is:
 | Pins | Ø3 → Ø1, 6 mm tall, 12 mm apart | Ø2 → Ø0.6, 3.5 mm tall, 7 mm apart |
 | Engraved digits | 6 mm tall, 0.8 stroke, 0.6 deep | 4 mm tall, 0.6 stroke, 0.4 deep |
 
+The compact tower for the 0.2 nozzle has the same block design on a smaller scale: blocks 4.0 mm tall (40 layers) and 6 mm deep, with a 10 mm bridge span.
+
 ### Which tower for which filament
 
 Every range is generated for both nozzles, so a spare range is always available. The towers assigned to your filaments are below. Ranges come from the manufacturer label (checked on 2026-10-06 where the store page was reachable) and from `research/10`–`12`, with the review changes noted. Full per-filament settings: `docs/filament-settings.md`.
 
 | Filament | Label range (°C) | 0.4 nozzle tower | 0.2 nozzle tower | Notes |
 |---|---|---|---|---|
+| ELEGOO Matte PLA (purple, reference) | 190–230 | `temp_tower_230-190_0.4.stl` | `temp_tower_compact_230-190_0.2.stl` | the full label range on both nozzles |
 | ELEGOO PLA | 190–230 | `temp_tower_230-190_0.4.stl` | `temp_tower_225-195_0.2.stl` | 0.4 tower = Bambu Studio's own PLA default range |
 | ELEGOO PLA+ | 200–230 | `temp_tower_235-200_0.4.stl` | `temp_tower_230-200_0.2.stl` | top block 5 °C over the label max, on purpose (shows whether 230 is past the knee) |
 | ELEGOO Rapid PLA+ | 200–230 | `temp_tower_235-200_0.4.stl` | `temp_tower_230-200_0.2.stl` | research/10 proposed 240→205; the review cut it to 235→200 (the tower prints slowly, 240 is 10 °C over the label). Use `240-205` only if you print near your MVS limit |
@@ -309,7 +314,21 @@ The base plate and block 1 print at the filament preset temperature, so block 1 
 | 6 | 30.60 – 36.60 | 245 | 30.70 | `M104 S245` |
 | 7 | 36.60 – 42.60 | 240 | 36.70 | `M104 S240` |
 
-**Short form.** For every 0.4 tower, insert at `11.2 + 10·(k−2)` for blocks k = 2…n. For every 0.2 tower, insert at `6.7 + 6·(k−2)`. The temperature for block k is `T_hot − 5·(k−1)`, where T_hot is the first number in the file name and n = (T_hot − T_cold)/5 + 1.
+#### 0.2 nozzle, compact: `temp_tower_compact_230-190_0.2.stl` (9 blocks of 4 mm, layer 0.10, base 0–0.60, height 36.60 mm)
+
+| Block | Block Z (mm) | Temp | Insert at layer (top Z) | Custom G-code |
+|---|---|---|---|---|
+| 1 | 0.60 – 4.60 | 230 | — (preset 230) | — |
+| 2 | 4.60 – 8.60 | 225 | 4.70 | `M104 S225` |
+| 3 | 8.60 – 12.60 | 220 | 8.70 | `M104 S220` |
+| 4 | 12.60 – 16.60 | 215 | 12.70 | `M104 S215` |
+| 5 | 16.60 – 20.60 | 210 | 16.70 | `M104 S210` |
+| 6 | 20.60 – 24.60 | 205 | 20.70 | `M104 S205` |
+| 7 | 24.60 – 28.60 | 200 | 24.70 | `M104 S200` |
+| 8 | 28.60 – 32.60 | 195 | 28.70 | `M104 S195` |
+| 9 | 32.60 – 36.60 | 190 | 32.70 | `M104 S190` |
+
+**Short form.** For every 0.4 tower, insert at `11.2 + 10·(k−2)` for blocks k = 2…n. For every 0.2 tower except the compact one, insert at `6.7 + 6·(k−2)`. For the compact tower, insert at `4.7 + 4·(k−2)`. The temperature for block k is `T_hot − 5·(k−1)`, where T_hot is the first number in the file name and n = (T_hot − T_cold)/5 + 1.
 
 **If you only want part of the range,** for example PLA 215 → 195, keep the whole tower and simply ignore the other blocks. Or cut the tower with the Cut tool at a block boundary and recompute the heights.
 
@@ -339,7 +358,7 @@ The base plate and block 1 print at the filament preset temperature, so block 1 
 1. Load the STL for your nozzle and material. Check that the engraved label faces the front (−Y), then pick the printer, process and filament presets listed above.
 2. In the filament preset, set Nozzle temperature and Initial layer to the hottest value of the tower.
 3. Click **Slice plate**. Bambu Studio switches to the Preview tab.
-4. Drag the **vertical layer slider** on the right until its readout shows the first insert height. For every 0.4 tower that is **11.20** (layer 56); for every 0.2 tower it is **6.70** (layer 67). Use the arrow keys (↑/↓) for single-layer steps. The readout shows the layer number and its top Z.
+4. Drag the **vertical layer slider** on the right until its readout shows the first insert height. For every 0.4 tower that is **11.20** (layer 56); for every 0.2 tower it is **6.70** (layer 67), except for the compact tower: **4.70** (layer 47). Use the arrow keys (↑/↓) for single-layer steps. The readout shows the layer number and its top Z.
 5. Right-click the slider handle (or the small **+** icon next to it) and choose **Add Custom G-code**. Type `M104 S225` and confirm. A marker appears on the slider.
    - Use **M104** (set without waiting), **not M109**. M109 would make the nozzle sit and wait while oozing onto the part, leaving a blob.
 6. Repeat step 5 for every row in the table: 21.20 → `M104 S220`, 31.20 → `M104 S215`, and so on up to the last block.
@@ -366,12 +385,12 @@ Note: the A1 hotend cools by 5 °C within a few layers, so the bottom 0.5–1 mm
 - Treat the result as ±5 °C. The tower prints slowly with small layers, while real prints run at higher flow.
   - **ELEGOO Rapid PLA / Rapid PETG** (high-speed filaments): if you print fast, near your maximum volumetric speed, add **+5 to +10 °C** to the tower result for those fast prints.
   - **0.2 nozzle:** flow is very low, so the best value is often **5 °C lower** than on the 0.4. Calibrate each nozzle separately.
-- Typical results to expect:
-  - PLA / PLA+: 200–215 °C
-  - Budget PLA (Keytek): may need +5 °C for adhesion
-  - PETG: 235–250 °C
+- Typical results to expect: the *Start nozzle temp* row of your filament in [filament-settings.md](filament-settings.md). For the 0.4 nozzle it says:
+  - Matte PLA: 215 °C, PLA: 210 °C, PLA+: 220–230 °C, Rapid PLA+: 225 °C
+  - Budget PLA (Keytek): 220 °C, may need +5 °C for adhesion
+  - PETG PRO: 240–245 °C, Rapid PETG: 250 °C
 - If stringing is still bad at the coolest acceptable temperature: **dry the filament** (especially PETG), then tune retraction (section 2).
-- **Save the result:** Filament preset > *Nozzle temperature* (and Initial layer, which can be +5 °C). Save it as a user preset per filament and nozzle, for example "ELEGOO PLA+ @A1 0.4 – 210".
+- **Save the result:** Filament preset > *Nozzle temperature* (and Initial layer, which can be +5 °C). Save it as a user preset per filament and nozzle, for example "ELEGOO PLA+ @A1 0.4 – 225".
 
 ---
 
@@ -404,10 +423,10 @@ Retraction length cannot change with height on your own model in Bambu Studio, a
 1. Set the temperature from section 1, using dry filament.
 2. Filament preset > **Setting Overrides** > tick **Retraction length** and enter the value. Leave Retraction speed at its default for now.
 3. Print the coupon, then write the value on its tab.
-4. Change only the retraction length and print again.
-   - **PLA family (0.4):** 0.4, 0.6, 0.8, 1.0, 1.2 mm.
-   - **PETG (0.4):** 0.6, 0.8, 1.0, 1.2, 1.5 mm.
-   - **0.2 nozzle:** use the same lengths. Stringing is usually lower there, so start at 0.4–0.8.
+4. Change only the retraction length and print again. The *Retraction* row of your filament in [filament-settings.md](filament-settings.md) gives the start value and the series:
+   - **PLA family (0.4):** 0.4 to 1.6 mm in steps of 0.2. Matte PLA: 0.4 to 1.2 mm.
+   - **PETG (0.4):** 0.2 to 1.4 mm in steps of 0.2 for PETG PRO, 0.2 to 1.2 mm for Rapid PETG.
+   - **0.2 nozzle:** 0.3 to 1.2 mm for the PLA family, 0.2 to 1.0 mm for PETG. Stringing is usually lower there, so start at 0.4–0.8.
    - Tip: keep one project with one plate. For each value, edit the override and send the job again.
 5. Line up the coupons. Pick the **smallest** length where the strings disappear, then add 0.1–0.2 mm margin.
    - Do not go above about 2 mm on the A1 direct drive. Too much retraction causes gaps at the start of each pin layer, and can cause jams with PLA.

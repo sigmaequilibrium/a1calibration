@@ -1,8 +1,9 @@
 """R13 pressure-advance pattern for the 0.2 mm nozzle, ELEGOO Rapid PLA+ orange (225 C, 190 mm/s, 5000 mm/s^2).
 
-One 90-degree chevron (3 walls thick, 1 mm tall) per K value. All chevrons are separate objects; after slicing,
-tests-src/orange_pa_pattern_post.py inserts `M900 K<k>` after every "; printing object <name>" comment so each chevron
-prints with its own K. The best K is the chevron whose apex is sharpest (no bulge, no rounded gap).
+One 90-degree chevron (3 walls thick, 1 mm tall) per K value. All chevrons are separate objects; after slicing in
+OrcaSlicer with "Label objects" on, tests-src/orange_pa_pattern_post.py inserts `M900 K<k>` after every "; printing
+object <name>" comment so each chevron prints with its own K. The best K is the chevron whose apex is sharpest (no
+bulge, no rounded gap).
 
 Run:  .venv/Scripts/python -I tests-src/orange_pa_pattern.py
 """

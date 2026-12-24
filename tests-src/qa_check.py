@@ -8,7 +8,8 @@ Generic checks (every file):
   - number of separate bodies (1, except dim01 = 9 squares and dim04 = plate + pin)
   - fits the bed with a 5 mm margin on every side (XY <= 246 mm) and Z <= 256 mm
   - base on z = 0
-  - every horizontal face sits on the layer grid of its nozzle (0.20 / 0.10 mm)
+  - every horizontal face sits on the layer grid of its nozzle (0.20 / 0.10 mm), except the
+    label tab of OrcaSlicer's flow blocks (flowrate_*)
   - placement note: footprint, when centred on the plate (128, 128), against the two
     on-plate areas the A1 start/timelapse G-code uses (front-edge extrusion-test lines
     and the back-right head-wrap detection zone)
@@ -57,6 +58,7 @@ FRONT_STRIP = (104.0, 0.0, 162.0, 3.0)
 HEAD_WRAP = (226.0, 224.0, 256.0, 256.0)
 
 EXPECTED_BODIES = {"dim01_": 9, "dim04_": 2}
+FLOW_TAB = (0.12, 0.24)   # label tab of Orca's flow blocks, 0.2 and 0.4 mm in the original, scaled with the block
 
 results: list[tuple[str, str, str]] = []   # (file, level, message)
 
@@ -106,7 +108,7 @@ def close(a, b, tol=TOL):
 
 
 def nozzle_of(path: Path) -> str:
-    return path.parent.name
+    return path.relative_to(ROOT / "stl").parts[0]
 
 
 def check_list(f, what, measured, expected, tol=TOL):
@@ -148,7 +150,8 @@ def generic(path: Path, t: trimesh.Trimesh, m: Manifold):
     n = t.face_normals
     horiz = np.abs(n[:, 2]) > 0.9999
     zs = np.unique(np.round(t.triangles_center[horiz, 2], 4))
-    off = [z for z in zs if abs(z / lh - round(z / lh)) > 1e-3]
+    off = [z for z in zs if abs(z / lh - round(z / lh)) > 1e-3
+           and not (path.name.startswith("flowrate_") and z in FLOW_TAB)]
     if off:
         problems.append(f"horizontal faces off the {lh} mm layer grid at z = "
                         + ", ".join(f"{z:.3f}" for z in off[:8]))
@@ -199,14 +202,7 @@ def check_tower(path, t, m, doc):
     nz = nozzle_of(path)
     lh = LAYER[nz]
     hot, cold = map(int, re.match(r"temp_tower_(?:compact_)?(\d+)-(\d+)_", path.name).groups())
-    compact = path.name.startswith("temp_tower_compact_")
-    if compact:   # no doc table: the table is computed by tests-src/temp_tower_compact.py (used by build_3mf.py)
-        sys.path.insert(0, str(ROOT / "tests-src"))
-        import temp_tower_compact as tc
-        rows = [(k, z0, z1, temp, ins, None if ins is None else temp)
-                for k, z0, z1, temp, ins in tc.tower_table_compact(hot, cold)]
-    else:
-        rows = parse_tower_table(doc, path.name)
+    rows = parse_tower_table(doc, path.name)
     if not rows:
         log(f, "FAIL", "no height table for this file in docs/tests-temp-stringing.md")
         return
@@ -235,7 +231,8 @@ def check_tower(path, t, m, doc):
     # geometry: window centre is open mid-block, closed by the deck at the block top
     sys.path.insert(0, str(ROOT / "tests-src"))
     import temp_stringing as ts  # tower dimensions only (deck thickness, window position)
-    p = tc.COMPACT_02 if compact else ts.TOWER[nz]
+    import temp_tower_compact as tc
+    p = tc.COMPACT_02 if path.name.startswith("temp_tower_compact_") else ts.TOWER[nz]
     gx_min = -p.ho45 - p.margin
     gx_max = p.Wc + p.Lb + p.Wp + p.ho60 * math.tan(math.radians(60)) + p.margin
     xc = (p.Wc + p.Lb / 2) - (gx_min + gx_max) / 2
@@ -257,7 +254,7 @@ def check_tower(path, t, m, doc):
     if ang != [45.0, 60.0]:
         problems.append(f"wedge angles {ang} != [45, 60]")
     log(f, "FAIL" if problems else "PASS",
-        f"tower {hot}->{cold}: {len(rows)} blocks match the {'computed' if compact else 'doc'} table (heights, M104 S/Z), "
+        f"tower {hot}->{cold}: {len(rows)} blocks match the doc table (heights, M104 S/Z), "
         f"decks close every block, wedges 45/60 deg" if not problems else "; ".join(problems))
 
 
@@ -389,14 +386,18 @@ def main() -> int:
     except AttributeError:
         pass
     doc_ts = (ROOT / "docs" / "tests-temp-stringing.md").read_text(encoding="utf-8")
-    files = sorted((ROOT / "stl").glob("*/*.stl"))
+    files = sorted((ROOT / "stl").rglob("*.stl"))
     if not files:
         print("no STL files found")
         return 1
     for path in files:
-        t = trimesh.load(path, force="mesh")
-        m = to_manifold(t)
-        generic(path, t, m)
+        try:
+            t = trimesh.load(path, force="mesh")
+            m = to_manifold(t)
+            generic(path, t, m)
+        except Exception as e:  # a broken file is a failure, not a crash (manifold3d 4 raises on a mesh with holes)
+            log(path.relative_to(ROOT).as_posix(), "FAIL", f"damaged file, or not a solid: {e!r}")
+            continue
         n = path.name
         try:
             if n.startswith("temp_tower_"):

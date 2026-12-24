@@ -21,6 +21,16 @@ import lan_print as lp  # noqa: E402
 PORT = 6000
 
 
+def recv_exact(s, n: int) -> bytes:
+    buf = b""
+    while len(buf) < n:
+        chunk = s.recv(n - len(buf))
+        if not chunk:       # an empty read means the other side hung up
+            raise SystemExit("the printer closed the camera connection (wrong access code?)")
+        buf += chunk
+    return buf
+
+
 def main() -> int:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "cam.jpg")
     ip, _sn, code = lp.printer()
@@ -35,13 +45,8 @@ def main() -> int:
         lp.PIN_FILE.write_text(json.dumps(pins))
         s.settimeout(15)
         s.sendall(struct.pack("<IIII", 0x40, 0x3000, 0, 0) + b"bblp".ljust(32, b"\0") + code.encode().ljust(32, b"\0"))
-        hdr = b""
-        while len(hdr) < 16:
-            hdr += s.recv(16 - len(hdr))
-        n = struct.unpack("<I", hdr[:4])[0]
-        buf = b""
-        while len(buf) < n:
-            buf += s.recv(n - len(buf))
+        n = struct.unpack("<I", recv_exact(s, 16)[:4])[0]
+        buf = recv_exact(s, n)
     if not (buf[:2] == b"\xff\xd8" and buf[-2:] == b"\xff\xd9"):
         raise SystemExit("did not receive a JPEG frame")
     out.write_bytes(buf)
