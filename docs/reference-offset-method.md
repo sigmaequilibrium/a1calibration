@@ -71,6 +71,8 @@ Project files are `3mf/<n>/<stl name>.3mf` (for example `3mf/0.4/temp_tower_230-
 | R11 | Optional detail | `min_feature_0.4` | `min_feature_0.2` | smallest wall, pin and hole |
 | R12 | Verification, presets unchanged | `verify_combo_0.4` | `verify_combo_0.2` | pass on every row (`tests-overhang-bridge-detail.md` §4) |
 
+The project files `R11_orange-rapid_*`, `R12_orange-rapid_*` and `R13_orange-rapid_*` are not steps R11 and R12 of this table. They are tests of the orange Rapid PLA+ (`3mf-projects.md`, "The R projects").
+
 Rough time: 0.4 about 7–9 h of printing, 0.2 about 10–14 h. Between the two blocks, swap the nozzle, set it on the printer, re-run machine calibration, and print `dim01` again.
 
 **Before the 0.2 block, finish §4 for every derived PLA on the 0.4**, and the PETG full runs too if you want. Then you swap nozzles only once. Their *measured* 0.4 deltas also improve the 0.2 predictions (§5).
@@ -126,7 +128,8 @@ Only the Matte Purple reference was measured on this printer. The other colours 
 | Keytec PLA Silk Grey (screws) | "Calibrated (PA test)" | 230 / 230 °C | 0.025 | 0.98 | 2 | Elegoo PLA Silk |
 
 - Orange is Rapid PLA+, so section 3.1 applies to it: temperature T_ref + 10 (so 200 °C on the 0.2 nozzle, plus 5 for fast prints), K about 0.8 × K_ref, MVS about 1.15 × MVS_ref, fan up to 100. Run an MVS test on it before trusting those. The current 220 °C preset is far above that.
-- **Derived settings applied 2026-10-09** (`cli_r4/bingo/filament_offsets.py`, Orca user presets backed up to `cli_r4/preset_backup`). Basis: the reference (190 / 210 °C, K 0.04 provisional, flow 1.03, MVS cap 2.5) plus Elegoo's own system profiles, where Silk is +10 °C over Matte with the same MVS, and Rapid PLA+ has MVS 21 against Matte 16.
+- The orange test projects R11 to R13 were sliced at 225 °C, and `tests-src/orange_pa.py` gives a measured maximum flow of 4.75 mm³/s at that temperature. Their results are not recorded in this file yet.
+- **Derived settings applied 2026-10-09** (`cli_r4/bingo/filament_offsets.py`, Orca user presets backed up to `cli_r4/preset_backup`; both are local files, not in this repo). Basis: the reference (190 / 210 °C, K 0.04 provisional, flow 1.03, MVS cap 2.5) plus Elegoo's own system profiles, where Silk is +10 °C over Matte with the same MVS, and Rapid PLA+ has MVS 21 against Matte 16.
 
   | Filament | Nozzle / first layer | K | Flow | MVS | Fan min/max |
   |---|---|---|---|---|---|

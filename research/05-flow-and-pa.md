@@ -1,5 +1,7 @@
 # Flow Ratio and Pressure Advance / Flow Dynamics - Bambu Lab A1 (Bambu Studio, PLA)
 
+> Source note. Some claims here are corrected in [07-review-and-master-procedure.md](07-review-and-master-procedure.md), sections 1 to 3. Follow note 07 where they differ.
+
 Research date: 2026-10-06. Caveat: the official Bambu wiki pages (wiki.bambulab.com) returned HTTP 402 to the fetch tool, so wiki content below comes from search-result excerpts plus third-party/forum pages. Items marked [UNVERIFIED] should be checked against the live wiki or on-screen text in Bambu Studio.
 
 ## 1. Short answer

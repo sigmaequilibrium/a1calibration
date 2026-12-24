@@ -1,5 +1,7 @@
 # 11 — "Keyetek" PLA: brand identification and per-nozzle starting values (A1 + AMS lite)
 
+> Source note. Some values here are corrected in [../docs/filament-settings.md](../docs/filament-settings.md), section 8. Follow that file where they differ.
+
 Research date: 2026-10-06. Printer: Bambu Lab A1 (full size) + AMS lite, Bambu Studio, firmware 01.08.01.00+. Nozzles: 0.2 mm and 0.4 mm.
 
 Legend: **[S]** = sourced (URL given), **[I]** = inference / general practice (not specific to this filament), **[V]** = verify in Bambu Studio on your install (value from memory of stock presets; may differ by Studio version).

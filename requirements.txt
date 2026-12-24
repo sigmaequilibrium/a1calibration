@@ -1,0 +1,4 @@
+numpy
+trimesh
+manifold3d>=3.5,<4    # 4.0.0 cuts the same shapes into other triangles: a rebuild would change 40 STLs
+paho-mqtt>=2          # only for lan_print.py and lan_cam.py

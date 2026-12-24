@@ -1,5 +1,7 @@
 # A1 + Bambu Studio (PLA): Retraction, VFA, Bridging, Dimensional Accuracy, Verification
 
+> Source note. Some claims here are corrected in [07-review-and-master-procedure.md](07-review-and-master-procedure.md), sections 1 to 3. Follow note 07 where they differ.
+
 Research caveat: wiki.bambulab.com pages returned HTTP 402 to the fetch tool, so their content is known only from search-result snippets (marked "snippet"). Anything labeled "general knowledge" is not from a fetched source. Verify numbers against the live wiki before relying on them.
 
 ## Key findings / flags up front

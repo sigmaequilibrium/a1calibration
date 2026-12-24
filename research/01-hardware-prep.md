@@ -1,5 +1,7 @@
 # 01 - Hardware prep before calibrating a Bambu Lab A1 (PLA, Bambu Studio, AMS lite)
 
+> Source note. Some claims here are corrected in [07-review-and-master-procedure.md](07-review-and-master-procedure.md), sections 1 to 3. Follow note 07 where they differ.
+
 Research date: 2026-10-06. Confidence note: wiki.bambulab.com returned HTTP 402 to direct fetch, so wiki claims below come from search-result snippets and third-party mirrors, not full-page reads. Verify numbers against the live wiki before relying on them.
 
 ## Ordered checklist
