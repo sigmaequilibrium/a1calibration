@@ -13,6 +13,7 @@ Created in [T3 Code](https://t3.codes).
 - `docs/`: how to print and read each test, the filament settings, the results, and an OrcaSlicer filament preset to import.
 - `research/`: the source notes.
 - `tests-src/`: the scripts that build and check the parts, and two that talk to the printer.
+- `tests/`: automatic tests for the scripts and the docs.
 
 ## Where to start
 
@@ -87,6 +88,12 @@ Run the scripts in this order:
 - `qa_check.py` checks every part, so it comes last.
 - If nothing was edited, `git status` stays clean. If a part or project does change, look at the difference before you print it.
 - The projects take their presets from an installed Bambu Studio first. If that is not version 2.08.02.61, they can change. To use the presets in this repo instead, set `BAMBU_PROFILES` to `tests-src/bbl_profiles/v02.08.02.61`.
+
+The tests work in a temporary folder and leave the repo as it is:
+
+```
+.venv/Scripts/python -m unittest discover -s tests
+```
 
 ## Print over the network
 
