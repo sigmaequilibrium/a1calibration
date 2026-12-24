@@ -9,7 +9,7 @@ import subprocess
 import unittest
 from fnmatch import fnmatch
 
-from common import PROJECTS, ROOT, SCRIPTS, gcode, settings, temp_folder
+from common import PROJECTS, ROOT, SCRIPTS, gcode, rebuild_list, settings, temp_folder
 
 import qa_check
 
@@ -47,6 +47,11 @@ class Indexes(unittest.TestCase):
             in_file = cfg["pressure_advance"][0] if by_filament else "per height" if "M900" in gcode(p) else "none"
             self.assertTrue(k.startswith(in_file), f"{p.name}: K is {in_file}, the table says {k}")
             self.assertEqual("OrcaSlicer" if by_filament else "either", slicer.split(",")[0], p.name)   # only Orca uses that K
+
+    def test_both_rebuild_lists_are_complete(self):
+        """test_rebuild.py runs the list in the README. The list for the parts leaves out the scripts of the R table."""
+        builders = re.findall(r"^\| `R[^|]+\|[^|]+\| `(\w+\.py)` \|", PROJECT_INDEX, re.M)
+        self.assertEqual([s for s in rebuild_list("README.md") if s not in builders], rebuild_list("docs/README-tests.md"))
 
     def test_tower_tables_match_the_projects(self):
         doc = (ROOT / "docs/tests-temp-stringing.md").read_text(encoding="utf-8")

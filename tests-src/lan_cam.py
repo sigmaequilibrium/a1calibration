@@ -41,7 +41,8 @@ def main() -> int:
         # pin the certificate of THIS connection before the access code is sent on it
         fp = hashlib.sha256(s.getpeercert(binary_form=True)).hexdigest()
         if pins.setdefault(key, fp) != fp:
-            raise SystemExit(f"certificate for {key} changed; not sending the access code")
+            raise SystemExit("the printer's certificate changed; not sending the access code. "
+                             f"After a reset of the printer, delete {lp.PIN_FILE}")
         lp.PIN_FILE.write_text(json.dumps(pins))
         s.settimeout(15)
         s.sendall(struct.pack("<IIII", 0x40, 0x3000, 0, 0) + b"bblp".ljust(32, b"\0") + code.encode().ljust(32, b"\0"))

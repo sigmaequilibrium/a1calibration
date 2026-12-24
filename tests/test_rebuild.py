@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
 import shutil
 import sys
 import unittest
 import zipfile
+from fnmatch import fnmatch
 from pathlib import Path
 from unittest import mock
 
@@ -73,6 +75,14 @@ class FullRebuild(unittest.TestCase):
 
     def test_every_file_is_written_as_it_was(self):
         self.assertEqual([], changes(self.before, self.after), "A part that no script writes belongs in NO_SCRIPT.")
+
+    def test_r_projects_come_from_the_script_in_the_table(self):
+        table = re.findall(r"^\| `(R[^`]+)`(?:, (0\.[24]))? \|[^|]*\| `(\w+\.py)` \|",
+                           (ROOT / "docs/3mf-projects.md").read_text(encoding="utf-8"), re.M)
+        for script, names in self.wrote.items():
+            for p in (Path(n) for n in names if Path(n).name.startswith("R")):
+                named = [s for project, nozzle, s in table if fnmatch(p.stem, project) and nozzle in ("", p.parent.name)]
+                self.assertEqual([script], named, f"{script} writes {p.name}, the table says {named}")
 
     def test_quality_check_covers_every_part(self):
         parts = sum(n.endswith(".stl") for n in self.after)

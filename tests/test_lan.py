@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import itertools
 import json
 import socket
+import struct
 import sys
 import unittest
 import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -60,7 +63,8 @@ class SavedPrinter(unittest.TestCase):
 
 
 class FakeClient(SimpleNamespace):
-    """In place of paho's client. `answer`: the printer's reply to the login. `report`: what it sends when it is asked."""
+    """In place of paho's client. `answer`: the printer's reply to the login. `report`: what it sends when it is asked.
+    It starts every job it gets."""
 
     def __init__(self, answer="Success", report=None):
         super().__init__(answer=answer, report=report, sent=[])
@@ -74,17 +78,19 @@ class FakeClient(SimpleNamespace):
 
     def publish(self, _topic, payload):
         self.sent.append(json.loads(payload))
+        if "print" in self.sent[-1]:
+            self.report = {"gcode_state": "PREPARE"}
         if self.report:
             self.on_message(self, None, SimpleNamespace(payload=json.dumps({"print": self.report}).encode()))
 
 
 class Printing(unittest.TestCase):
-    def main(self, client: FakeClient, *args) -> tuple[int, str]:
+    def main(self, client: FakeClient, *args, ftps=None) -> tuple[int, str]:
         clock = SimpleNamespace(time=itertools.count().__next__, sleep=lambda _: None)
         blocked = mock.Mock(side_effect=AssertionError("a test must not open a connection"))
         text = io.StringIO()
         with mock.patch.multiple(lp, printer=lambda: (IP, SERIAL, CODE), pinned_context=lambda *_: None, time=clock,
-                                 ImplicitFTPS=blocked), \
+                                 ImplicitFTPS=ftps or blocked), \
                 mock.patch.object(lp.mqtt, "Client", client), mock.patch.object(socket, "create_connection", blocked), \
                 mock.patch.object(sys, "argv", ["lan_print.py", *args]), contextlib.redirect_stdout(text):
             result = lp.main()
@@ -112,6 +118,24 @@ class Printing(unittest.TestCase):
                 self.assertEqual(1, result)
                 self.assertIn(message, text)
 
+    def test_printer_that_is_offline_is_an_error(self):
+        client = FakeClient()
+        client.connect = mock.Mock(side_effect=ConnectionRefusedError(111, "Connection refused"))
+        with self.assertRaisesRegex(SystemExit, "cannot connect to the printer: .*refused"):
+            self.main(client, "--status")
+
+    def test_job_is_for_the_uploaded_file_and_its_sliced_plate(self):
+        client, part = FakeClient(report={"gcode_state": "IDLE"}), Path(self.sliced("Metadata/plate_2.gcode"))
+        ftps, uploaded = mock.MagicMock(), bytearray()
+        ftps.transfercmd.return_value.sendall.side_effect = uploaded.extend
+        self.assertEqual(0, self.main(client, str(part), ftps=lambda **_: ftps)[0])
+        ftps.transfercmd.assert_called_once_with("STOR part.gcode.3mf")
+        self.assertEqual(part.read_bytes(), uploaded)
+        job, = [m["print"] for m in client.sent if "print" in m]
+        expected = {"command": "project_file", "param": "Metadata/plate_2.gcode", "url": "file:///sdcard/part.gcode.3mf",
+                    "md5": hashlib.md5(uploaded).hexdigest().upper(), "use_ams": False, "bed_type": "textured_plate"}
+        self.assertEqual(expected, {key: job[key] for key in expected})
+
     def test_busy_printer_gets_no_job(self):
         client = FakeClient(report={"gcode_state": "RUNNING"})
         self.assertEqual(2, self.main(client, self.sliced("Metadata/plate_1.gcode"))[0])
@@ -125,19 +149,40 @@ class Printing(unittest.TestCase):
 
 
 class Camera(unittest.TestCase):
-    def receive(self, data: bytes, n: int) -> bytes:
-        printer, here = socket.socketpair()
-        with printer, here:
-            here.settimeout(5)
-            printer.sendall(data)
-            printer.shutdown(socket.SHUT_WR)
-            return lan_cam.recv_exact(here, n)
+    """lan_cam.py with a printer that sends a few pieces and then hangs up."""
 
-    def test_closed_connection_ends_the_wait(self):
-        self.assertEqual(b"abcd", self.receive(b"abcdef", 4))
-        for data in (b"", b"abc"):
+    def setUp(self):
+        self.picture = temp_folder(self) / "cam.jpg"
+        self.pins = self.picture.with_name("pins.json")
+        self.printer = mock.MagicMock()
+        self.printer.__enter__.return_value = self.printer
+        self.printer.getpeercert.return_value = b"certificate"
+
+    def main(self, *pieces: bytes):
+        self.printer.recv.side_effect = [*pieces, b"", b""]     # b"" = hung up. A script that asks on and on gets an error
+        tls = mock.Mock(wrap_socket=lambda *_, **__: self.printer)
+        with mock.patch.multiple(lp, printer=lambda: (IP, SERIAL, CODE), PIN_FILE=self.pins), \
+                mock.patch.object(socket, "create_connection"), \
+                mock.patch.object(lan_cam.ssl, "_create_unverified_context", lambda: tls), \
+                mock.patch.object(sys, "argv", ["lan_cam.py", str(self.picture)]), contextlib.redirect_stdout(io.StringIO()):
+            lan_cam.main()
+
+    def test_picture_is_saved(self):
+        jpg = b"\xff\xd8 picture \xff\xd9"
+        self.main(struct.pack("<IIII", len(jpg), 0, 1, 0), jpg[:5], jpg[5:])
+        self.assertEqual(jpg, self.picture.read_bytes())
+
+    def test_closed_connection_ends_the_script(self):
+        for pieces in ((), (bytes(7),), (struct.pack("<IIII", 100, 0, 1, 0), b"\xff\xd8 half")):
             with self.assertRaisesRegex(SystemExit, "closed the camera connection"):
-                self.receive(data, 4)
+                self.main(*pieces)
+
+    def test_changed_certificate_gets_no_access_code(self):
+        self.pins.write_text(json.dumps({f"{IP}:{lan_cam.PORT}": "another certificate"}))
+        with self.assertRaisesRegex(SystemExit, "certificate changed") as end:
+            self.main()
+        self.printer.sendall.assert_not_called()
+        self.assertNotIn(IP, str(end.exception))
 
 
 if __name__ == "__main__":
