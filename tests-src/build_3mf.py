@@ -408,7 +408,8 @@ def holds(path: Path, entries: list[tuple[str, bytes]]) -> bool:
 
 def build_project(prof: Profiles, pr: Project, version: str, dest: Path) -> dict:
     if by := saved_by(dest):
-        raise SystemExit(f"{dest} was saved by {by} and is not overwritten. Rename or delete it to get the generated one.")
+        print(f"{dest.name} kept: saved by {by}, not by this script. Rename or delete it to get the generated one.")
+        raise SystemExit(0)      # not an error. It ends a script that builds one project; main() skips a saved one itself
     lh = NOZZLES[pr.nozzle][0]
     filament = pr.filament or f"Generic {pr.fil_type} {NOZZLES[pr.nozzle][3]}"
     cfg = project_settings(prof, pr.nozzle, filament, pr.fil_type, pr.fil_over, version)

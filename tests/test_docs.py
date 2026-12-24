@@ -44,9 +44,9 @@ class Indexes(unittest.TestCase):
             self.assertEqual("{} / {}".format(cfg["nozzle_temperature_initial_layer"][0], cfg["nozzle_temperature"][0]),
                              temperatures, p.name)
             by_filament = cfg.get("enable_pressure_advance") == ["1"] and "M900" not in gcode(p)
-            self.assertTrue(k.startswith(cfg["pressure_advance"][0] if by_filament else
-                                         "per height" if "M900" in gcode(p) else "none"), p.name)
-            self.assertEqual(by_filament, slicer.startswith("OrcaSlicer"), p.name)      # only Orca uses that K
+            in_file = cfg["pressure_advance"][0] if by_filament else "per height" if "M900" in gcode(p) else "none"
+            self.assertTrue(k.startswith(in_file), f"{p.name}: K is {in_file}, the table says {k}")
+            self.assertEqual("OrcaSlicer" if by_filament else "either", slicer.split(",")[0], p.name)   # only Orca uses that K
 
     def test_tower_tables_match_the_projects(self):
         doc = (ROOT / "docs/tests-temp-stringing.md").read_text(encoding="utf-8")
@@ -58,7 +58,7 @@ class Indexes(unittest.TestCase):
             self.assertEqual(settings(p)["nozzle_temperature_initial_layer"], [str(rows[0][3])], p.name)
             changes = re.findall(r'top_z="([\d.]+)".* gcode="M104 S(\d+)"', gcode(p))
             self.assertEqual([(insert, code) for *_, insert, code in rows[1:]],
-                             [(float(z), int(t)) for z, t in changes], p.name)
+                             [(round(float(z), 2), int(t)) for z, t in changes], p.name)    # a slicer saves 4.6999999
 
 
 class Text(unittest.TestCase):

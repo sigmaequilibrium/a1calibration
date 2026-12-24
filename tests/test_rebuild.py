@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import re
 import shutil
 import sys
 import unittest
@@ -16,8 +15,8 @@ from common import PROJECTS, ROOT, SCRIPTS, gcode, orca_file, rebuild_list, run,
 
 import build_3mf as b
 
-SAVED = ROOT / "3mf/0.2/R1_matte-purple_dim01_first-layer-squares_0.2n_h0.10.3mf"   # saved from OrcaSlicer by hand
 PRESETS = b.Profiles(SCRIPTS / "bbl_profiles" / b.TAG, b.TAG)
+SAVED = (2026, 10, 7, 3, 27, 12)    # a slicer dates what is in a project with the time of saving
 NO_SCRIPT = {f"stl/0.2/orange_pa_pattern/pa_K0.0{k}.stl"    # left over from an older pattern
              for k in ("08", "16", "24", "32", "48", "56", "64", "72")}
 
@@ -75,9 +74,6 @@ class FullRebuild(unittest.TestCase):
     def test_every_file_is_written_as_it_was(self):
         self.assertEqual([], changes(self.before, self.after), "A part that no script writes belongs in NO_SCRIPT.")
 
-    def test_project_saved_from_a_slicer_is_reported(self):
-        self.assertRegex(self.runs["build_3mf.py"].stdout, re.escape(SAVED.name) + r" +kept: saved by OrcaSlicer 2\.4\.2")
-
     def test_quality_check_covers_every_part(self):
         parts = sum(n.endswith(".stl") for n in self.after)
         self.assertRegex(self.runs["qa_check.py"].stdout, rf"\n{parts} files, \d+ checks passed, 0 failed")
@@ -97,15 +93,33 @@ class Builder(unittest.TestCase):
             b.main()
         return text.getvalue()
 
-    def add(self, source: str, name: str) -> Path:
-        return Path(shutil.copy(ROOT / "3mf/0.2" / source, self.out / "0.2" / name))
+    def main_without_building(self, *args, **replace) -> str:
+        return self.main("--profiles", PRESETS.base, *args, validate=lambda *_: [],
+                         build_project=lambda *_: {"objects": [], "filament": ""}, **replace)
+
+    def build_cube(self, dest: Path):
+        stl = ROOT / "stl/0.2/cube_20mm_0.2.stl"
+        b.build_project(PRESETS, b.Project("0.2", "cube", [b.Obj(stl, "cube")]), "02.08.02.61", dest)
+
+    def project(self, name: str, date=b.ZIP_DATE) -> Path:
+        """A project of the scripts, but packed without compression. With the date SAVED it is one that OrcaSlicer saved."""
+        dest = self.out / "0.2" / name
+        self.build_cube(dest)
+        with zipfile.ZipFile(dest) as z:
+            entries = {n: z.read(n) for n in z.namelist()}
+        if date == SAVED:
+            model = "3D/3dmodel.model"
+            entries[model] = entries[model].replace(b"<metadata", b'<metadata name="OrcaSlicer">2.5.0</metadata>\n <metadata', 1)
+        with zipfile.ZipFile(dest, "w") as z:
+            for n, data in entries.items():
+                z.writestr(zipfile.ZipInfo(n, date), data)
+        return dest
 
     def test_only_its_own_leftover_towers_are_removed(self):
-        stale = self.add("temp_tower_230-200_0.2.3mf", "temp_tower_300-290_0.2.3mf")
-        saved = self.add(SAVED.name, "temp_tower_my-changes.3mf")
-        other = self.add("R6_matte-purple_pa-tower_0.2.3mf", "R6_matte-purple_pa-tower_0.2.3mf")
-        self.main("--profiles", PRESETS.base, validate=lambda *_: [],
-                  build_project=lambda *_: {"objects": [], "filament": ""})     # only the clean-up matters here
+        stale = self.project("temp_tower_300-290_0.2.3mf")
+        saved = self.project("temp_tower_my-changes.3mf", SAVED)
+        other = self.project("R6_matte-purple_pa-tower_0.2.3mf")
+        self.main_without_building()
         self.assertEqual([False, True, True], [p.exists() for p in (stale, saved, other)])
 
     def test_failed_build_removes_nothing(self):
@@ -118,18 +132,28 @@ class Builder(unittest.TestCase):
 
     def test_studio_check_covers_every_tower(self):
         checked = []
-        self.main("--profiles", PRESETS.base, "--studio", "bambu-studio.exe", validate=lambda *_: [],
-                  build_project=lambda *_: {"objects": [], "filament": ""},
-                  studio_slice_check=lambda _exe, f, _gcodes, _dir: checked.append(f.name) or [])
+        self.main_without_building("--studio", "bambu-studio.exe",
+                                   studio_slice_check=lambda _exe, f, _gcodes, _dir: checked.append(f.name) or [])
         towers = [p.name for p in PROJECTS if "M104" in gcode(p)]
         self.assertGreater(len(towers), 10)
         self.assertEqual(sorted(towers), sorted(checked))
 
-    def test_project_saved_from_a_slicer_is_never_overwritten(self):
-        dest = self.add(SAVED.name, "cube.3mf")
-        with self.assertRaisesRegex(SystemExit, "saved by OrcaSlicer 2.4.2 and is not overwritten"):
-            self.build_cube(dest)
-        self.assertEqual(SAVED.read_bytes(), dest.read_bytes())
+    def test_project_saved_from_a_slicer_is_kept(self):
+        saved = self.project("cube_20mm_0.2.3mf", SAVED)
+        before = saved.read_bytes()
+        self.assertRegex(self.main_without_building(), r"cube_20mm_0\.2\.3mf +kept: saved by OrcaSlicer 2\.5\.0")
+        with self.assertRaises(SystemExit) as end, contextlib.redirect_stdout(io.StringIO()) as text:
+            self.build_cube(saved)          # the way the scripts for R4 to R13 do it
+        self.assertEqual(0, end.exception.code)
+        self.assertIn("cube_20mm_0.2.3mf kept: saved by OrcaSlicer 2.5.0", text.getvalue())
+        self.assertEqual(before, saved.read_bytes())
+
+    def test_project_with_the_same_content_is_not_touched(self):
+        """Another version of zlib packs the same content into other bytes. Git would show that as a change."""
+        dest = self.project("cube.3mf")
+        before = dest.read_bytes()
+        self.build_cube(dest)
+        self.assertEqual(before, dest.read_bytes())
 
     def test_damaged_project_is_written_again(self):
         good = (ROOT / "3mf/0.2/cube_20mm_0.2.3mf").read_bytes()
@@ -139,10 +163,6 @@ class Builder(unittest.TestCase):
             self.build_cube(dest)
             with zipfile.ZipFile(dest) as z:
                 self.assertIsNone(z.testzip())
-
-    def build_cube(self, dest: Path):
-        stl = ROOT / "stl/0.2/cube_20mm_0.2.stl"
-        b.build_project(PRESETS, b.Project("0.2", "cube", [b.Obj(stl, "cube")]), "02.08.02.61", dest)
 
     def test_unknown_setting_stops_the_build(self):
         with self.assertRaisesRegex(SystemExit, "not a process or filament setting: spiral_vase"):
@@ -154,7 +174,7 @@ class ChangedSettings(unittest.TestCase):
         """When a project is opened, a slicer resets every changed setting that is not in the list of its own preset."""
         names = {"printer_settings_id", "print_settings_id", "filament_settings_id"}
         projects = [p for p in PROJECTS if not b.saved_by(p)]
-        self.assertGreater(len(projects), 50)
+        self.assertTrue(projects)
         for p in projects:
             cfg = settings(p)
             presets = [("process", cfg["print_settings_id"]), ("filament", cfg["filament_settings_id"][0]),

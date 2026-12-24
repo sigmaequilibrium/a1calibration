@@ -10,7 +10,7 @@ Generator: `tests-src/build_3mf.py`. Rebuild everything after the STLs change:
 .venv/Scripts/python -I tests-src/build_3mf.py
 ```
 
-The script writes its own projects again from whatever STLs are in `stl/`, and removes temperature-tower projects whose STL is gone. It leaves two kinds of project alone and says so: those of the other scripts (R4 to R13), and those saved from a slicer, such as the 0.2 R1. To get the generated version of a saved project, rename or delete the saved one first.
+The script writes its own projects again from whatever STLs are in `stl/`, and removes temperature-tower projects whose STL is gone. It leaves two kinds of project alone and says so: those of the other scripts (R4 to R13), and those saved from a slicer, such as the 0.2 R1. To get the generated version of a saved project, rename or delete the saved one first. If you do that with the 0.2 R1, change its row in the table of the R projects too.
 
 It picks up every `temp_tower_<hot>-<cold>_<n>.stl`, so new tower ranges get projects automatically. It takes the M104 heights from `tests-src/temp_stringing.py` (the same function that prints the `--markdown` tables) and checks them against that table. Any STL it has no rule for is listed as `skipped` at the end of the run.
 
@@ -80,7 +80,10 @@ These are the test runs of [reference-offset-method.md](reference-offset-method.
 .venv/Scripts/python -I tests-src/orange_pa_pattern_post.py IN.gcode.3mf OUT.gcode.3mf
 ```
 
-**Rebuilding.** Run the script from the table. It writes the project again, and the STLs that belong to it (R10 uses the dim04 part). `flow_ratio_coarse.py` and `flow_ratio_fine.py` also need a file from OrcaSlicer, `resources/calib/filament_flow/flowrate-test-pass1.3mf` or `flowrate-test-pass2.3mf`. They look in `C:/Program Files/OrcaSlicer/`. If OrcaSlicer is installed elsewhere, give the path as an argument. With another file they stop and write nothing.
+**Rebuilding.** Run the script from the table. It writes the project again.
+- A project that was saved from a slicer stays as it is, and the script says so.
+- The scripts for R4 to R13 also write the STLs of their project. The exception is R10: it uses the dim04 part.
+- `flow_ratio_coarse.py` and `flow_ratio_fine.py` also need a file from OrcaSlicer: `resources/calib/filament_flow/flowrate-test-pass1.3mf` for the first and `flowrate-test-pass2.3mf` for the second. They look in `C:/Program Files/OrcaSlicer/`. If OrcaSlicer is installed elsewhere, give the path as an argument. With another file they stop and write nothing.
 
 ## Opening a project
 
