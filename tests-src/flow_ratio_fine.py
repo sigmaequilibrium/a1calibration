@@ -29,9 +29,7 @@ BASE = COARSE_BEST + 4
 
 def main() -> int:
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else SRC
-    found = sorted(c.blocks(src, SRC.name), key=lambda x: -int(x[0].replace("m", "-")))
-    if [k for k, _, _ in found] != ["0"] + [f"m{i}" for i in range(1, 10)]:
-        raise SystemExit(f"{src} is not the fine-pass file {SRC.name}: its blocks are not labelled 0 to -9")
+    found = c.blocks(src, SRC.name, ["0"] + [f"m{i}" for i in range(1, 10)])      # stops here if it is another file
     out = b.STL / "0.2" / "flow_ratio_fine"
     out.mkdir(parents=True, exist_ok=True)
     objs = []

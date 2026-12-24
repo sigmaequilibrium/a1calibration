@@ -11,7 +11,7 @@ from pathlib import Path
 
 import trimesh
 
-from common import ROOT, SCRIPTS, run, temp_folder
+from common import ROOT, SCRIPTS, orca_file, run, temp_folder
 
 BLOCK = "stl/0.2/flow_ratio_coarse/flowrate_0_0.2.stl"
 
@@ -97,41 +97,19 @@ class PatternPost(Tree):
 
 
 class FlowBlocks(Tree):
-    """flow_ratio_coarse.py and flow_ratio_fine.py, with plain blocks in place of OrcaSlicer's."""
-
-    FINE = ["0"] + [f"m{i}" for i in range(1, 10)]
-
-    def orca_file(self, labels: list[str]) -> Path:
-        objects = []
-        for i, label in enumerate(labels):
-            m = trimesh.creation.box((40, 30, 2))
-            m.apply_translation((62 + 42 * (i % 3 - 1), 63 + 32 * (i // 3 - 1.5), 1))
-            objects.append(f'<object id="{i + 1}" name="flowrate_{label}">'
-                           + "".join('<vertex x="{}" y="{}" z="{}"/>'.format(*v) for v in m.vertices)
-                           + "".join('<triangle v1="{}" v2="{}" v3="{}"/>'.format(*f) for f in m.faces) + "</object>")
-        path = self.repo / "blocks.3mf"
-        with zipfile.ZipFile(path, "w") as z:
-            z.writestr("3D/3dmodel.model", "\n".join(objects))
-        return path
-
-    def test_fine_pass_takes_the_path_of_the_file(self):
-        r = run(self.repo, "flow_ratio_fine.py", self.orca_file(self.FINE))
-        self.assertEqual(0, r.returncode, r.stdout)
-        with zipfile.ZipFile(self.repo / "3mf/0.2/R4b_matte-purple_flow-ratio-fine_0.2.3mf") as z:
-            parts = z.read("Metadata/model_settings.config").decode()
-        ratios = re.findall(r'key="print_flow_ratio" value="([\d.]+)"', parts)
-        self.assertEqual([f"1.0{9 - i}" for i in range(10)], ratios)
+    """flow_ratio_coarse.py and flow_ratio_fine.py with a wrong file. test_rebuild.py runs them with the right one."""
 
     def test_wrong_or_missing_file_writes_nothing(self):
-        coarse = ["m20", "m15", "m10", "m5", "0", "5", "10", "15", "20"]
-        for script, path, message in (
-                ("flow_ratio_fine.py", self.orca_file(coarse), "is not the fine-pass file flowrate-test-pass2.3mf"),
-                ("flow_ratio_fine.py", "missing.3mf", "missing.3mf not found: pass the path of flowrate-test-pass2.3mf"),
-                ("flow_ratio_coarse.py", "missing.3mf", "missing.3mf not found: pass the path of flowrate-test-pass1.3mf")):
-            r = run(self.repo, script, path)
-            self.assertEqual(1, r.returncode)
-            self.assertIn(message, r.stdout)
-            self.assertEqual([], self.outputs())
+        coarse, fine = (orca_file(kind, self.repo / f"{kind}.3mf") for kind in ("coarse", "fine"))
+        no_blocks = ROOT / "3mf/0.2/cube_20mm_0.2.3mf"
+        for script, name, others in (("flow_ratio_coarse.py", "flowrate-test-pass1.3mf", (fine, no_blocks)),
+                                     ("flow_ratio_fine.py", "flowrate-test-pass2.3mf", (coarse, no_blocks))):
+            for path, message in (*((other, f"{other} is not {name}") for other in others),
+                                  ("missing.3mf", f"missing.3mf not found: pass the path of {name}")):
+                r = run(self.repo, script, path)
+                self.assertEqual(1, r.returncode, r.stdout)
+                self.assertIn(message, r.stdout)
+                self.assertEqual([], self.outputs())
 
 
 if __name__ == "__main__":

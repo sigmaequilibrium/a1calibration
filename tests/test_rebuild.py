@@ -1,4 +1,4 @@
-"""The scripts that write stl/ and 3mf/: they reproduce the committed files and delete nothing they did not make."""
+"""The scripts that write stl/ and 3mf/: they make the committed files again and delete nothing they did not make."""
 
 from __future__ import annotations
 
@@ -12,25 +12,38 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from common import PROJECTS, ROOT, SCRIPTS, gcode, run, settings, temp_folder
+from common import PROJECTS, ROOT, SCRIPTS, gcode, orca_file, rebuild_list, run, settings, temp_folder
 
 import build_3mf as b
 
 SAVED = ROOT / "3mf/0.2/R1_matte-purple_dim01_first-layer-squares_0.2n_h0.10.3mf"   # saved from OrcaSlicer by hand
 PRESETS = b.Profiles(SCRIPTS / "bbl_profiles" / b.TAG, b.TAG)
+NO_SCRIPT = {f"stl/0.2/orange_pa_pattern/pa_K0.0{k}.stl"    # left over from an older pattern
+             for k in ("08", "16", "24", "32", "48", "56", "64", "72")}
 
 
-def content(repo: Path) -> dict[str, bytes]:
-    return {p.relative_to(repo).as_posix(): p.read_bytes()
-            for d in ("stl", "3mf") for p in (repo / d).rglob("*") if p.is_file()}
+def content(repo: Path) -> dict[str, object]:
+    """What every part and project holds."""
+    found: dict[str, object] = {}
+    for p in (p for d in ("stl", "3mf") for p in (repo / d).rglob("*") if p.is_file()):
+        name, data = p.relative_to(repo).as_posix(), p.read_bytes()
+        if zipfile.is_zipfile(p) and not b.saved_by(p):     # how well it is packed depends on the version of zlib
+            with zipfile.ZipFile(p) as z:
+                found[name] = [(n, z.read(n)) for n in z.namelist()]
+        elif p.name.startswith("flowrate_"):    # the corners only: orca_file() cannot give the normals to the last digit
+            found[name] = [data[i + 12:i + 48] for i in range(84, len(data), 50)]
+        else:
+            found[name] = data
+    return found
 
 
-def changes(before: dict[str, bytes], after: dict[str, bytes]) -> list[str]:
+def changes(before: dict[str, object], after: dict[str, object]) -> list[str]:
     return sorted(n for n in before.keys() | after.keys() if before.get(n) != after.get(n))
 
 
 class FullRebuild(unittest.TestCase):
-    """The commands under "Rebuild" in the README, run once in a copy of the repo."""
+    """The commands under "Rebuild" in the README and the two flow scripts, run once in a copy of the repo. There every
+    part and project that a script writes is empty at first, so that a script has to write it again."""
 
     @classmethod
     def setUpClass(cls):
@@ -38,11 +51,17 @@ class FullRebuild(unittest.TestCase):
         for d in ("stl", "3mf", "docs", "tests-src"):
             shutil.copytree(ROOT / d, repo / d, ignore=shutil.ignore_patterns("__pycache__"))
         cls.before = content(repo)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        cls.runs, cls.lost = {}, {}
-        for script in re.findall(r"^\.venv/Scripts/python -I tests-src/(\w+\.py)$", readme, re.M):
-            cls.runs[script] = run(repo, script)
-            cls.lost[script] = sorted(cls.before.keys() - content(repo).keys())
+        empty = {n for n in cls.before.keys() - NO_SCRIPT if n.endswith((".stl", ".3mf")) and not b.saved_by(repo / n)}
+        for n in empty:
+            (repo / n).write_bytes(b"")
+        cls.runs, cls.lost, cls.wrote = {}, {}, {}
+        for script, *args in [("flow_ratio_coarse.py", orca_file("coarse", repo / "pass1.3mf")),
+                              ("flow_ratio_fine.py", orca_file("fine", repo / "pass2.3mf")),
+                              *((script,) for script in rebuild_list("README.md"))]:
+            cls.runs[script] = run(repo, script, *args)
+            cls.lost[script] = sorted(n for n in cls.before if not (repo / n).is_file())
+            cls.wrote[script] = {n for n in empty if (repo / n).is_file() and (repo / n).stat().st_size}
+            empty -= cls.wrote[script]
         cls.after = content(repo)
 
     def test_every_script_succeeds(self):
@@ -53,8 +72,8 @@ class FullRebuild(unittest.TestCase):
     def test_no_script_deletes_a_file(self):
         self.assertEqual({}, {script: lost for script, lost in self.lost.items() if lost})
 
-    def test_every_file_stays_the_same(self):
-        self.assertEqual([], changes(self.before, self.after))
+    def test_every_file_is_written_as_it_was(self):
+        self.assertEqual([], changes(self.before, self.after), "A part that no script writes belongs in NO_SCRIPT.")
 
     def test_project_saved_from_a_slicer_is_reported(self):
         self.assertRegex(self.runs["build_3mf.py"].stdout, re.escape(SAVED.name) + r" +kept: saved by OrcaSlicer 2\.4\.2")

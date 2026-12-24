@@ -80,7 +80,7 @@ These are the test runs of [reference-offset-method.md](reference-offset-method.
 .venv/Scripts/python -I tests-src/orange_pa_pattern_post.py IN.gcode.3mf OUT.gcode.3mf
 ```
 
-**Rebuilding.** Run the script from the table. It writes the project again, and the STLs that belong to it (R10 uses the dim04 part). `flow_ratio_coarse.py` and `flow_ratio_fine.py` also need a file from OrcaSlicer, `resources/calib/filament_flow/flowrate-test-pass1.3mf` or `flowrate-test-pass2.3mf`. They look in `C:/Program Files/OrcaSlicer/`. If OrcaSlicer is installed elsewhere, give the path as an argument.
+**Rebuilding.** Run the script from the table. It writes the project again, and the STLs that belong to it (R10 uses the dim04 part). `flow_ratio_coarse.py` and `flow_ratio_fine.py` also need a file from OrcaSlicer, `resources/calib/filament_flow/flowrate-test-pass1.3mf` or `flowrate-test-pass2.3mf`. They look in `C:/Program Files/OrcaSlicer/`. If OrcaSlicer is installed elsewhere, give the path as an argument. With another file they stop and write nothing.
 
 ## Opening a project
 
