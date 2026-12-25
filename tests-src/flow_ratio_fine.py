@@ -5,7 +5,7 @@ The labels are relative: a block's real print_flow_ratio is 1 + (BASE + label) /
 the shift used by Orca's own fine pass (docs/reference-offset-method.md). Coarse best was +5 %, so BASE = 9 and the
 plate covers 0 ... +9 % in 1 % steps, label -4 being +5 %.
 
-Run:  .venv/Scripts/python -I tests-src/flow_ratio_fine.py
+Run:  .venv/Scripts/python -I tests-src/flow_ratio_fine.py [path to flowrate-test-pass2.3mf]
 """
 
 from __future__ import annotations
@@ -28,10 +28,12 @@ BASE = COARSE_BEST + 4
 
 
 def main() -> int:
+    src = Path(sys.argv[1]) if len(sys.argv) > 1 else SRC
+    found = c.blocks(src, SRC.name, ["0"] + [f"m{i}" for i in range(1, 10)])      # stops here if it is another file
     out = b.STL / "0.2" / "flow_ratio_fine"
     out.mkdir(parents=True, exist_ok=True)
     objs = []
-    for key, v, f in sorted(c.blocks(SRC), key=lambda x: -int(x[0].replace("m", "-"))):
+    for key, v, f in found:
         label = int(key.replace("m", "-"))
         centre = (v.min(0) + v.max(0)) / 2
         v2 = v * np.array([c.XY, c.XY, c.Z])

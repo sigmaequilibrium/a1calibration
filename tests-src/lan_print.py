@@ -6,7 +6,7 @@ start a job unless the printer reports IDLE, FINISH or FAILED (the last is what 
   .venv/Scripts/python -I tests-src/lan_print.py --status
   .venv/Scripts/python -I tests-src/lan_print.py FILE.gcode.3mf [--timeout-s 40] [--no-level] [--flow-cali]
 
-Needs paho-mqtt (pip install paho-mqtt in the repo .venv).
+Needs paho-mqtt (in requirements.txt).
 """
 
 from __future__ import annotations
@@ -30,10 +30,18 @@ CONF = Path(os.environ.get("ORCA_CONF", Path.home() / "AppData/Roaming/OrcaSlice
 
 
 def printer() -> tuple[str, str, str]:
-    t = CONF.read_text(encoding="utf-8")
-    ip = re.search(r'"?dev_ip"?\s*[=:]\s*"([\d.]+)"', t).group(1)
-    sn = re.search(r'"?dev_id"?\s*[=:]\s*"([^"]+)"', t).group(1)
-    code = re.search(r'"user_access_code"\s*:\s*\{[^}]*"%s"\s*:\s*"([^"]+)"' % re.escape(sn), t).group(1)
+    """IP address, serial number and LAN access code of the A1, as OrcaSlicer saved them."""
+    if not CONF.is_file():
+        raise SystemExit(f"{CONF} not found: set $ORCA_CONF to the path of OrcaSlicer.conf")
+    conf, _ = json.JSONDecoder().raw_decode(CONF.read_text(encoding="utf-8"))   # on Windows a checksum line follows
+    saved = conf.get("local_machines", {})           # serial number -> name, IP address, printer type
+    found = [sn for sn, m in saved.items() if len(saved) == 1 or m.get("printer_type") == "N2S"]   # N2S = A1
+    if len(found) != 1:
+        raise SystemExit(f"{CONF}: {len(saved)} printers saved, {len(found)} of them an A1. Expected one.")
+    sn = found[0]
+    ip, code = saved[sn].get("dev_ip"), conf.get("user_access_code", {}).get(sn)
+    if not ip or not code:
+        raise SystemExit(f"{CONF}: no {'access code' if ip else 'IP address'} saved for the printer")
     return ip, sn, code
 
 
@@ -56,7 +64,7 @@ def pinned_context(ip: str, port: int) -> ssl.SSLContext:
         except OSError:
             pass
         fp = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
-        print(f"pinned {ip}:{port} certificate {fp[:16]}... (first use)")
+        print(f"pinned the certificate of port {port}: {fp[:16]}... (first use)")
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False                       # the printer cert is not issued for its IP
     ctx.verify_mode = ssl.CERT_REQUIRED
@@ -105,8 +113,14 @@ def connect_mqtt(ip: str, sn: str, code: str):
             "gcode_state", "mc_percent", "layer_num", "total_layer_num", "gcode_file", "subtask_name",
             "mc_remaining_time", "nozzle_temper", "bed_temper", "print_error", "command", "result", "reason")})
 
+    def on_connect(cl, _u, _flags, reason, _props):
+        if reason.is_failure:
+            state["refused"] = str(reason)
+        else:
+            cl.subscribe(f"device/{sn}/report")
+
     c.on_message = on_message
-    c.on_connect = lambda cl, *_: cl.subscribe(f"device/{sn}/report")
+    c.on_connect = on_connect
     c.connect(ip, 8883, 30)
     c.loop_start()
     return c, state
@@ -114,10 +128,19 @@ def connect_mqtt(ip: str, sn: str, code: str):
 
 def wait_state(c, sn, state, secs=10):
     t0 = time.time()
-    while time.time() - t0 < secs and "gcode_state" not in state:
+    while time.time() - t0 < secs and "gcode_state" not in state and "refused" not in state:
         c.publish(f"device/{sn}/request", json.dumps({"pushing": {"sequence_id": "1", "command": "pushall"}}))
         time.sleep(2)
     return state
+
+
+def sliced_plate(f: Path) -> str:
+    """The G-code entry to print: plate_1 unless a later plate was sliced."""
+    with zipfile.ZipFile(f) as z:
+        plates = [n for n in z.namelist() if re.fullmatch(r"Metadata/plate_\d+\.gcode", n)]
+    if not plates:
+        raise SystemExit(f"{f.name} is not sliced: it holds no Metadata/plate_N.gcode")
+    return plates[0]
 
 
 def main() -> int:
@@ -128,10 +151,19 @@ def main() -> int:
     ap.add_argument("--no-level", action="store_true", help="skip auto bed levelling")
     ap.add_argument("--flow-cali", action="store_true", help="enable the printer's flow calibration")
     a = ap.parse_args()
+    plate_gcode = sliced_plate(Path(a.file)) if a.file and not a.status else None
     ip, sn, code = printer()
-    pin_check(ip)
-    c, st = connect_mqtt(ip, sn, code)
+    try:
+        pin_check(ip)
+        c, st = connect_mqtt(ip, sn, code)
+    except OSError as e:
+        raise SystemExit(f"cannot connect to the printer: {e}")
     wait_state(c, sn, st)
+    if "gcode_state" not in st:
+        c.loop_stop()
+        print(f"the printer refused the connection: {st['refused']}" if "refused" in st
+              else "no answer from the printer: wrong access code, or it is offline")
+        return 1
     print("printer:", {k: st.get(k) for k in ("gcode_state", "mc_percent", "layer_num", "total_layer_num",
                                               "subtask_name", "nozzle_temper", "bed_temper")})
     if a.status or not a.file:
@@ -144,7 +176,6 @@ def main() -> int:
     f = Path(a.file)
     name = f.name
     md5 = hashlib.md5(f.read_bytes()).hexdigest().upper()
-    plate_gcode = next(n for n in zipfile.ZipFile(f).namelist() if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))   # plate_1 unless a later plate was sliced
     ftp = ImplicitFTPS(context=pinned_context(ip, 990))
     ftp.connect(ip, 990, timeout=60)
     ftp.login("bblp", code)

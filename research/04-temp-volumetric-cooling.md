@@ -1,5 +1,7 @@
 # Bambu Lab A1: Temperature Tower, Max Volumetric Speed, Cooling/Fan Tuning (Bambu Studio, PLA default)
 
+> Source note. Some claims here are corrected in [07-review-and-master-procedure.md](07-review-and-master-procedure.md), sections 1 to 3. Follow note 07 where they differ.
+
 Research date: 2026-10-06. Confidence legend: [S] = directly supported by a fetched source; [K] = general community/slicer knowledge not verified in this session; [?] = uncertain or disagreeing.
 
 Source caveat: the official Bambu wiki pages (wiki.bambulab.com) returned HTTP 402 to the fetch tool and the OrcaSlicer wiki pages returned only navigation indexes. Step-level menu details below therefore come from secondary sources plus general knowledge. Verify the exact dialog fields on your installed Bambu Studio version.

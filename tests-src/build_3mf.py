@@ -18,7 +18,8 @@ How the presets are written (checked against BambuStudio v02.08.02.61 source):
   JSON profiles). It also writes print/printer/filament_settings_id, inherits_group and
   different_settings_to_system; PresetCollection::load_external_preset then re-syncs every key
   that is NOT listed as different to the user's installed system preset, and keeps the listed
-  ones (here only the tower nozzle temperatures) as an unsaved modification.
+  ones as an unsaved modification. Each preset has its own slot in that list (process,
+  filament 1, printer), and a key counts only in the slot of the preset it belongs to.
 
 System profile JSONs are read from (first found):
   --profiles DIR | $BAMBU_PROFILES | a local Bambu Studio install (resources/profiles/BBL)
@@ -28,7 +29,10 @@ Run:   .venv/Scripts/python -I tests-src/build_3mf.py
        .venv/Scripts/python -I tests-src/build_3mf.py --studio "C:/Program Files/Bambu Studio/bambu-studio.exe"
             (also slices every temperature-tower project headless with the Bambu Studio CLI and
              checks that each M104 lands on the expected layer of the G-code)
-The script is rerunnable: it deletes and rewrites 3mf/0.2 and 3mf/0.4 from the current STLs.
+The script is rerunnable: it writes its own projects in 3mf/0.2 and 3mf/0.4 again from the
+current STLs and removes temperature-tower projects whose STL is gone. It leaves everything else
+in those folders alone: the projects of the other scripts (R4 to R13), and any project that was
+saved from a slicer.
 """
 
 from __future__ import annotations
@@ -152,8 +156,12 @@ def project_settings(prof: Profiles, nozzle: str, filament: str, fil_type: str,
     lh, printer, process, _ = NOZZLES[nozzle]
     cfg: dict = {}
     cfg.update(prof.resolve("machine", printer))
-    cfg.update(prof.resolve("process", process))
+    proc = prof.resolve("process", process)
+    cfg.update(proc)
     fil = prof.resolve("filament", filament)
+    unknown = [k for k in fil_over if k not in proc and k not in fil and k not in VECTOR_KEYS]
+    if unknown:
+        raise SystemExit(f"not a process or filament setting: {', '.join(unknown)}")
     for k, v in fil_over.items():
         fil[k] = [v] if isinstance(fil.get(k), list) or k in VECTOR_KEYS else v
     cfg.update(fil)
@@ -167,7 +175,9 @@ def project_settings(prof: Profiles, nozzle: str, filament: str, fil_type: str,
         "print_compatible_printers": [printer],
         # [print, filament 1, printer]; empty inherits = the selected preset IS the system preset
         "inherits_group": ["", "", ""],
-        "different_settings_to_system": ["", ";".join(sorted(fil_over)), ""],
+        # same slots; a key in the wrong slot is reset to the installed preset when the project is opened
+        "different_settings_to_system": [";".join(sorted(k for k in fil_over if k in proc)),
+                                         ";".join(sorted(k for k in fil_over if k not in proc)), ""],
         "filament_colour": [COLOURS[fil_type]],
         "filament_ids": [prof.filament_id(filament)],
         "filament_map": ["1"],
@@ -195,7 +205,7 @@ class Project:
     objects: list[Obj]
     fil_type: str = "PLA"
     filament: str = ""                    # full preset name; derived from fil_type if empty
-    fil_over: dict[str, str] = field(default_factory=dict)
+    fil_over: dict[str, str] = field(default_factory=dict)          # project-wide filament or process settings
     gcodes: list[tuple[float, str]] = field(default_factory=list)   # (top_z, gcode)
 
 
@@ -375,7 +385,31 @@ def object_model(oid: int, m: trimesh.Trimesh, key: str) -> str:
     return out.getvalue()
 
 
+def saved_by(path: Path) -> str:
+    """The slicer that saved this project, or "" if there is none or these scripts wrote it: a slicer dates the zip
+    entries with the time of saving, the scripts always with ZIP_DATE."""
+    if not zipfile.is_zipfile(path):
+        return ""
+    with zipfile.ZipFile(path) as z:
+        if all(i.date_time == ZIP_DATE for i in z.infolist()):
+            return ""
+        model = z.read("3D/3dmodel.model").decode("utf-8") if "3D/3dmodel.model" in z.namelist() else ""
+    meta = dict(re.findall(r'<metadata name="(\w+)">([^<]+)</metadata>', model))
+    return f"OrcaSlicer {meta['OrcaSlicer']}" if "OrcaSlicer" in meta else meta.get("Application", "another program")
+
+
+def holds(path: Path, entries: list[tuple[str, bytes]]) -> bool:
+    try:
+        with zipfile.ZipFile(path) as z:
+            return [(n, z.read(n)) for n in z.namelist()] == entries
+    except Exception:  # noqa: BLE001  (not there yet, or damaged)
+        return False
+
+
 def build_project(prof: Profiles, pr: Project, version: str, dest: Path) -> dict:
+    if by := saved_by(dest):
+        print(f"{dest.name} kept: saved by {by}, not by this script. Rename or delete it to get the generated one.")
+        raise SystemExit(0)      # not an error. It ends a script that builds one project; main() skips a saved one itself
     lh = NOZZLES[pr.nozzle][0]
     filament = pr.filament or f"Generic {pr.fil_type} {NOZZLES[pr.nozzle][3]}"
     cfg = project_settings(prof, pr.nozzle, filament, pr.fil_type, pr.fil_over, version)
@@ -488,14 +522,16 @@ def build_project(prof: Profiles, pr: Project, version: str, dest: Path) -> dict
         lines += ['<mode value="SingleExtruder"/>', "</plate>", "</custom_gcodes_per_layer>", ""]
         files["Metadata/custom_gcode_per_layer.xml"] = "\n".join(lines)
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model", "3D/_rels/3dmodel.model.rels"] + \
-                [n for n in files if n.startswith("3D/Objects/")] + \
-                sorted(n for n in files if n.startswith("Metadata/")):
-            zi = zipfile.ZipInfo(name, ZIP_DATE)
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(zi, files[name].encode("utf-8"))
+    names = ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model", "3D/_rels/3dmodel.model.rels"] + \
+        [n for n in files if n.startswith("3D/Objects/")] + sorted(n for n in files if n.startswith("Metadata/"))
+    entries = [(n, files[n].encode("utf-8")) for n in names]
+    if not holds(dest, entries):   # a file with the same content stays: another zlib only packs it into other bytes
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in entries:
+                zi = zipfile.ZipInfo(name, ZIP_DATE)
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(zi, data)
     report.update(filament=filament, lh=lh, gcodes=pr.gcodes, fil_over=pr.fil_over)
     return report
 
@@ -618,18 +654,19 @@ def main() -> int:
     total_err = 0
     for nz in NOZZLES:
         outdir = OUT / nz
-        if outdir.exists():
-            for old in outdir.glob("*.3mf"):
-                old.unlink()
         projs, skipped = projects_for(nz)
         print(f"\nNozzle {nz}: {len(projs)} projects -> {outdir.relative_to(ROOT).as_posix()}/")
         for pr in projs:
             dest = outdir / f"{pr.out_name}.3mf"
+            if by := saved_by(dest):
+                print(f"  {dest.name:<48} kept: saved by {by}, not by this script")
+                continue
             rep = build_project(prof, pr, version, dest)
             errs = validate(dest, rep)
             m = TOWER_RE.match(pr.objects[0].stl.name)
-            if m and pr.gcodes and not pr.objects[0].stl.name.startswith("temp_tower_compact_"):
-                errs += check_against_markdown(nz, int(m.group(1)), int(m.group(2)), pr.gcodes)
+            if m and pr.gcodes:
+                if not pr.objects[0].stl.name.startswith("temp_tower_compact_"):   # --markdown does not print that one
+                    errs += check_against_markdown(nz, int(m.group(1)), int(m.group(2)), pr.gcodes)
                 if a.studio:
                     errs += studio_slice_check(Path(a.studio), dest, pr.gcodes, Path(tempfile.gettempdir()) / "a1cal_3mf_slice")
             tris = sum(o["tris"] for o in rep["objects"])
@@ -642,10 +679,19 @@ def main() -> int:
             status = "OK" if not errs else "FAIL: " + "; ".join(errs)
             print(f"  {dest.name:<48} {len(rep['objects'])} obj {tris:6d} tris  {status}{extra}")
             total_err += len(errs)
+        built = {f"{pr.out_name}.3mf" for pr in projs}
+        for old in sorted(outdir.glob("*.3mf")):   # after building, so that a run that fails removes nothing
+            if old.name in built:
+                continue
+            if old.name.startswith("temp_tower_") and not saved_by(old):
+                print(f"  removing stale {old.name}: its STL is gone")
+                old.unlink()
+            else:
+                print(f"  left alone {old.name}: not built by this script")
         for s in skipped:
             print(f"  skipped {s}" + (" (dev-mode calibration only, see docs/3mf-projects.md)" if s in SKIP
                                       else "  <-- no project rule for this STL"))
-    print("\nAll projects valid." if not total_err else f"\n{total_err} problem(s).")
+    print("\nAll projects built here are valid." if not total_err else f"\n{total_err} problem(s).")
     return 1 if total_err else 0
 
 

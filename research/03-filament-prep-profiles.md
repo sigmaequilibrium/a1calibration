@@ -1,5 +1,7 @@
 # 03 - Filament Prep and Profiles (Bambu Lab A1, Bambu Studio, default PLA)
 
+> Source note. Some claims here are corrected in [07-review-and-master-procedure.md](07-review-and-master-procedure.md), sections 1 to 3. Follow note 07 where they differ.
+
 Research date: 2026-10-06. Method: web search plus page fetches. Note: wiki.bambulab.com pages returned HTTP 402 to the fetch tool, so Bambu wiki facts below come from search-result excerpts, not full pages (flagged "excerpt"). Verify against the live wiki before relying on exact numbers.
 
 ## 1. Drying: temperature and time

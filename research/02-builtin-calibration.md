@@ -1,5 +1,7 @@
 # Bambu Lab A1: built-in machine calibration
 
+> Source note. Some claims here are corrected in [07-review-and-master-procedure.md](07-review-and-master-procedure.md), sections 1 to 3. Follow note 07 where they differ.
+
 Scope: A1 (not mini), Bambu Studio, PLA default. Researched 2026-10-06.
 
 **Source caveat.** wiki.bambulab.com returned HTTP 402 to my fetcher for every page (e.g. https://wiki.bambulab.com/en/general/printer-calibration), so I could not read the official wiki directly. Findings come from Bambu store/product pages (via search summaries), the Bambu forum, a Bambu Studio GitHub issue, and third-party guides (some are low-authority blogs). Items marked [UNVERIFIED] are from those or from general knowledge; check them against the wiki and the printer's own screen. Menu wording varies by firmware and Studio version.

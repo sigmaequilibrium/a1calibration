@@ -1,5 +1,7 @@
 # 10 — ELEGOO PLA family on Bambu Lab A1 (0.2 mm and 0.4 mm)
 
+> Source note. Some values here are corrected in [../docs/filament-settings.md](../docs/filament-settings.md), section 8. Follow that file where they differ.
+
 Scope: ELEGOO **PLA** (standard, sometimes called "PLA Basic"), ELEGOO **PLA+ / PLA Plus**, and ELEGOO **Rapid PLA+** (high-speed PLA). Printer: Bambu Lab A1 with AMS lite, Bambu Studio, firmware 01.08.01.00 or later.
 
 Tags used below:

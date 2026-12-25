@@ -1,5 +1,7 @@
 # 12 - ELEGOO PETG family (blue PETG + clear Rapid PETG) on Bambu A1, 0.2 / 0.4 nozzles
 
+> Source note. Some values here are corrected in [../docs/filament-settings.md](../docs/filament-settings.md), section 8. Follow that file where they differ.
+
 Scope: Bambu Lab A1 (open frame) + AMS lite, Bambu Studio, FW 01.08.01.00+, hotends 0.2 mm and 0.4 mm.
 Filaments: **ELEGOO PETG (blue)** and **ELEGOO Rapid PETG (Transparent/clear)**.
 
